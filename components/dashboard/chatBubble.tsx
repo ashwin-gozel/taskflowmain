@@ -23,10 +23,14 @@ export default function ChatBubble() {
 
   // Auto-scroll chat
   useEffect(() => {
-    scrollRef.current?.scrollTo({
-      top: scrollRef.current.scrollHeight,
-      behavior: "smooth",
-    });
+    if (open) {
+      setTimeout(() => {
+        scrollRef.current?.scrollTo({
+          top: scrollRef.current.scrollHeight,
+          behavior: "smooth",
+        });
+      }, 100);
+    }
   }, [messages, open]);
 
   // Setup SpeechRecognition
@@ -39,9 +43,11 @@ export default function ChatBubble() {
       rec.continuous = false;
 
       rec.onresult = (e: any) => {
-        const transcript = e.results[0][0].transcript;
-        setInput(transcript);
-        sendMessage(transcript);
+        const transcript = e.results[0][0].transcript.trim();
+        if (transcript) {
+          setInput(transcript);
+          sendMessage(transcript);
+        }
       };
       rec.onerror = () => setListening(false);
       rec.onend = () => setListening(false);
@@ -66,30 +72,30 @@ export default function ChatBubble() {
     const content = (text ?? input).trim();
     if (!content) return;
 
-    const id = crypto.randomUUID();
+    const id = crypto?.randomUUID?.() || Math.random().toString(36).substring(2, 10);
     setMessages((m) => [...m, { id, role: "user", text: content }]);
     setInput("");
     setThinking(true);
 
     try {
-      const res = await fetch("http://91.108.110.150:5678/webhook/898a70b3-bb06-4908-8387-9f6e607babc3", {
+      // Call proxy API instead of n8n directly
+      const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: content }),
       });
 
-      const isJSON = res.headers.get("content-type")?.includes("application/json");
-      const payload = isJSON ? await res.json() : { reply: await res.text() };
+      const payload = await res.json();
       const replyText = payload.reply || payload.message || JSON.stringify(payload);
 
       setMessages((m) => [
         ...m,
-        { id: crypto.randomUUID(), role: "assistant", text: replyText },
+        { id: crypto?.randomUUID?.() || Math.random().toString(36).substring(2, 10), role: "assistant", text: replyText },
       ]);
     } catch (err: any) {
       setMessages((m) => [
         ...m,
-        { id: crypto.randomUUID(), role: "system", text: `Error: ${err?.message}` },
+        { id: crypto?.randomUUID?.() || Math.random().toString(36).substring(2, 10), role: "system", text: `Error: ${err?.message}` },
       ]);
     } finally {
       setThinking(false);
@@ -108,70 +114,58 @@ export default function ChatBubble() {
 
       {/* Chat window */}
       {open && (
-  <div className="fixed inset-10 z-50 flex flex-col rounded-2xl bg-white shadow-2xl border overflow-hidden">
-    {/* Header */}
-    <div className="px-4 py-3 bg-gray-100 border-b font-semibold flex justify-between items-center">
-      Assistant
-      <button onClick={() => setOpen(false)} className="text-gray-500 hover:text-black">
-        ✖
-      </button>
-    </div>
+        <div className="fixed inset-10 z-50 flex flex-col rounded-2xl bg-white shadow-2xl border overflow-hidden">
+          {/* Header */}
+          <div className="px-4 py-3 bg-gray-100 border-b font-semibold flex justify-between items-center">
+            Assistant
+            <button onClick={() => setOpen(false)} className="text-gray-500 hover:text-black">
+              ✖
+            </button>
+          </div>
 
-    {/* Messages */}
-    <div
-      ref={scrollRef}
-      className="flex-1 p-4 space-y-2 overflow-y-auto text-sm"
-    >
-      {messages.map((m) => (
-        <div
-          key={m.id}
-          className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
-        >
-          <div
-            className={`px-3 py-2 rounded-xl shadow ${
-              m.role === "user"
-                ? "bg-black text-white"
-                : m.role === "assistant"
-                ? "bg-gray-200"
-                : "bg-yellow-100"
-            }`}
-          >
-            {m.text}
+          {/* Messages */}
+          <div ref={scrollRef} className="flex-1 p-4 space-y-2 overflow-y-auto text-sm">
+            {messages.map((m) => (
+              <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                <div
+                  className={`px-3 py-2 rounded-xl shadow ${
+                    m.role === "user"
+                      ? "bg-black text-white"
+                      : m.role === "assistant"
+                      ? "bg-gray-200"
+                      : "bg-yellow-100"
+                  }`}
+                >
+                  {m.text}
+                </div>
+              </div>
+            ))}
+            {thinking && <div className="text-xs text-gray-400">Thinking…</div>}
+          </div>
+
+          {/* Input area */}
+          <div className="p-3 border-t flex gap-2">
+            <button
+              onClick={toggleListening}
+              className={`px-3 py-2 rounded ${listening ? "bg-red-500 text-white" : "bg-gray-200"}`}
+            >
+              🎤
+            </button>
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={async (e) => {
+                if (e.key === "Enter") await sendMessage();
+              }}
+              placeholder="Type a message..."
+              className="flex-1 px-3 py-2 border rounded"
+            />
+            <button onClick={() => sendMessage()} className="px-3 py-2 bg-black text-white rounded">
+              ➤
+            </button>
           </div>
         </div>
-      ))}
-      {thinking && <div className="text-xs text-gray-400">Thinking…</div>}
-    </div>
-
-    {/* Input area */}
-    <div className="p-3 border-t flex gap-2">
-      <button
-        onClick={toggleListening}
-        className={`px-3 py-2 rounded ${
-          listening ? "bg-red-500 text-white" : "bg-gray-200"
-        }`}
-      >
-        🎤
-      </button>
-      <input
-        value={input}
-        onChange={(e) => setInput(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") sendMessage();
-        }}
-        placeholder="Type a message..."
-        className="flex-1 px-3 py-2 border rounded"
-      />
-      <button
-        onClick={() => sendMessage()}
-        className="px-3 py-2 bg-black text-white rounded"
-      >
-        ➤
-      </button>
-    </div>
-  </div>
-)}
-
+      )}
     </>
   );
 }
