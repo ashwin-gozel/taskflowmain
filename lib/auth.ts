@@ -36,7 +36,7 @@ export async function createSession(user: User): Promise<string> {
 
   cookieStore.set(SESSION_COOKIE_NAME, sessionId, {
     httpOnly: true,
-    secure: isProduction,
+    secure: false,
     sameSite: "lax",
     maxAge: SESSION_DURATION / 1000,
     path: "/",
